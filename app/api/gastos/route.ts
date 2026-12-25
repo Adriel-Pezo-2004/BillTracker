@@ -1,19 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/authOptions';
+import { getSessionUserId } from '@/lib/session';
 
 // Crear un gasto
 export async function POST(request: Request) {
-  const data = await request.json();
-
-  // Obtener la sesión y el userId desde NextAuth
-  const session = await getServerSession(authOptions);
-  const userId = (session?.user as { id?: string })?.id;
+  const userId = await getSessionUserId();
 
   if (!userId) {
     return NextResponse.json({ error: 'Usuario no autenticado' }, { status: 401 });
   }
+
+  // Solo campos editables: id, userId y usuario del body se ignoran
+  const { nombre, gasto: monto, tipo, fecha } = await request.json();
 
   // Verifica que el usuario exista
   const user = await prisma.user.findUnique({
@@ -25,7 +23,10 @@ export async function POST(request: Request) {
 
   const gasto = await prisma.gastos.create({
     data: {
-      ...data, // debe incluir tipo
+      nombre,
+      gasto: monto,
+      tipo,
+      fecha,
       usuario: { connect: { id: userId } }
     }
   });
@@ -33,8 +34,14 @@ export async function POST(request: Request) {
   return NextResponse.json(gasto);
 }
 
-// Listar todos los gastos
+// Listar los gastos del usuario
 export async function GET() {
-  const gastos = await prisma.gastos.findMany();
+  const userId = await getSessionUserId();
+
+  if (!userId) {
+    return NextResponse.json({ error: 'Usuario no autenticado' }, { status: 401 });
+  }
+
+  const gastos = await prisma.gastos.findMany({ where: { userId } });
   return NextResponse.json(gastos);
 }

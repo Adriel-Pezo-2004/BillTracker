@@ -1,29 +1,23 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
-
-const prisma = new PrismaClient();
+import { verifyCredentials } from '@/lib/credentials';
+import { clientIp } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
   const { email, password } = await request.json();
 
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
     return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-  });
+  const result = await verifyCredentials(email, password, clientIp(request.headers.get('x-forwarded-for')));
 
-  if (!user) {
+  if (result.status === 'limited') {
+    return NextResponse.json({ error: 'Too many attempts' }, { status: 429 });
+  }
+  if (result.status === 'invalid') {
     return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
   }
-
-  const isPasswordValid = await bcrypt.compare(password, user.password);
-
-  if (!isPasswordValid) {
-    return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
-  }
+  const { user } = result;
 
   // Crea la cookie userId
   const response = NextResponse.json({ message: 'Login successful', userId: user.id });

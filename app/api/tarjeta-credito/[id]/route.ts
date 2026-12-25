@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
-
-function getUserIdFromCookie(request: NextRequest) {
-  const cookieHeader = request.headers.get('cookie') || '';
-  const match = cookieHeader.match(/(?:^|;\s*)userId=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : null;
-}
+import { isChargePaid, PAID_CHARGE_ERROR } from '@/lib/pagos';
+import { prisma } from '@/lib/prisma';
+import { getSessionUserId } from '@/lib/session';
 
 // PUT - Actualizar un gasto de tarjeta de crédito
 export async function PUT(
@@ -15,7 +9,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = getUserIdFromCookie(request);
+    const userId = await getSessionUserId();
     
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
@@ -28,17 +22,13 @@ export async function PUT(
       return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400 });
     }
 
-    // Verificar que el gasto de tarjeta pertenece al usuario
-    const gastoTarjetaExistente = await prisma.tarjetaCredito.findFirst({
-      where: { id, userId }
-    });
-
-    if (!gastoTarjetaExistente) {
-      return NextResponse.json({ error: 'Gasto de tarjeta no encontrado' }, { status: 404 });
+    if (await isChargePaid(id, userId)) {
+      return NextResponse.json({ error: PAID_CHARGE_ERROR }, { status: 409 });
     }
 
+    // Solo actualiza si el gasto de tarjeta pertenece al usuario
     const gastoTarjetaActualizado = await prisma.tarjetaCredito.update({
-      where: { id },
+      where: { id, userId },
       data: {
         nombre,
         gasto: parseFloat(gasto),
@@ -48,6 +38,9 @@ export async function PUT(
 
     return NextResponse.json(gastoTarjetaActualizado);
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025') {
+      return NextResponse.json({ error: 'Gasto de tarjeta no encontrado' }, { status: 404 });
+    }
     console.error('Error al actualizar gasto de tarjeta:', error);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
@@ -59,7 +52,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = getUserIdFromCookie(request);
+    const userId = await getSessionUserId();
     
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
@@ -67,21 +60,20 @@ export async function DELETE(
 
     const { id } = await params;
 
-    // Verificar que el gasto de tarjeta pertenece al usuario
-    const gastoTarjetaExistente = await prisma.tarjetaCredito.findFirst({
-      where: { id, userId }
-    });
-
-    if (!gastoTarjetaExistente) {
-      return NextResponse.json({ error: 'Gasto de tarjeta no encontrado' }, { status: 404 });
+    if (await isChargePaid(id, userId)) {
+      return NextResponse.json({ error: PAID_CHARGE_ERROR }, { status: 409 });
     }
 
+    // Solo elimina si el gasto de tarjeta pertenece al usuario
     await prisma.tarjetaCredito.delete({
-      where: { id }
+      where: { id, userId }
     });
 
     return NextResponse.json({ message: 'Gasto de tarjeta eliminado correctamente' });
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025') {
+      return NextResponse.json({ error: 'Gasto de tarjeta no encontrado' }, { status: 404 });
+    }
     console.error('Error al eliminar gasto de tarjeta:', error);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }

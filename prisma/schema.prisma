@@ -17,6 +17,7 @@ model User {
   gastos        Gastos[]
   ingresos      Ingresos[]
   tarjetaCredito TarjetaCredito[]
+  pagosTarjeta  PagoTarjeta[]
 }
 
 model Gastos {
@@ -44,6 +45,18 @@ model TarjetaCredito {
   nombre         String
   gasto          Float
   tipo           String    
+  fecha          DateTime  @default(now())
+  usuario        User      @relation(fields: [userId], references: [id])
+  userId         String    @db.ObjectId
+}
+
+// Pago de un corte completo de la tarjeta. El id es "<userId>:<ciclo>": MongoDB no deja
+// repetir un _id, así que un corte no se puede pagar dos veces.
+model PagoTarjeta {
+  id             String    @id @map("_id")
+  ciclo          String    // Mes del corte, "2026-12"
+  monto          Float
+  descontado     Boolean   // false: ya se había pagado antes y no baja los ahorros
   fecha          DateTime  @default(now())
   usuario        User      @relation(fields: [userId], references: [id])
   userId         String    @db.ObjectId

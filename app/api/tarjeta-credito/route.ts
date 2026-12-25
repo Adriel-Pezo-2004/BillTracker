@@ -1,18 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { PrismaClient } from "@prisma/client"
-
-const prisma = new PrismaClient()
-
-function getUserIdFromCookie(request: NextRequest) {
-  const cookieHeader = request.headers.get("cookie") || ""
-  const match = cookieHeader.match(/(?:^|;\s*)userId=([^;]*)/)
-  return match ? decodeURIComponent(match[1]) : null
-}
+import { prisma } from "@/lib/prisma"
+import { getSessionUserId } from "@/lib/session"
 
 // GET - Obtener todos los gastos de tarjeta de crédito del usuario
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const userId = getUserIdFromCookie(request)
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 })
@@ -33,7 +26,7 @@ export async function GET(request: NextRequest) {
 // POST - Crear un nuevo gasto de tarjeta de crédito
 export async function POST(request: NextRequest) {
   try {
-    const userId = getUserIdFromCookie(request)
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 })

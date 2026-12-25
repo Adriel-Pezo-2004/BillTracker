@@ -5,131 +5,87 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { IconButton } from "@/components/ui/button"
 
-function Dialog({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
-}
+const Dialog = DialogPrimitive.Root
+const DialogClose = DialogPrimitive.Close
 
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
-}
-
-function DialogPortal({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
-}
-
-function DialogClose({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
-}
-
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
+/**
+ * Letrero blanco con filete. En el móvil se ancla arriba para que el teclado no
+ * tape el formulario; el contenido largo se desplaza dentro.
+ */
 function DialogContent({
   className,
   children,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  // Los diálogos se abren por estado, sin DialogTrigger: hay que recordar desde
+  // dónde se abrieron para devolver el foco al cerrar.
+  const openerRef = React.useRef<HTMLElement | null>(null)
+
   return (
-    <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-beam/75 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onOpenAutoFocus={(event) => {
+          openerRef.current = document.activeElement as HTMLElement | null
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const opener = openerRef.current
+          const target = opener?.isConnected ? opener : document.getElementById("contenido")
+          target?.focus()
+        }}
+        // Los avisos flotan encima del diálogo: tocarlos no debe cerrarlo.
+        onInteractOutside={(event) => {
+          if ((event.target as Element | null)?.closest?.("[data-toast]")) event.preventDefault()
+        }}
+        // Escape cierra primero lo que esté abierto dentro del diálogo.
+        onEscapeKeyDown={(event) => {
+          if ((event.target as Element | null)?.closest?.("[data-handles-escape]")) event.preventDefault()
+        }}
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
+          "fixed inset-x-3 top-3 z-50 mx-auto flex max-h-[calc(100dvh-1.5rem)] max-w-lg flex-col rounded-sign bg-panel p-2 text-ink outline-none data-[state=open]:animate-rise",
+          "sm:top-1/2 sm:max-h-[min(46rem,calc(100dvh-3rem))] sm:-translate-y-1/2",
           className
         )}
         {...props}
       >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-1.5 z-20 rounded-[11px] border-2 border-ink"
+        />
         {children}
-        <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
-          <XIcon />
-          <span className="sr-only">Close</span>
-        </DialogPrimitive.Close>
       </DialogPrimitive.Content>
-    </DialogPortal>
+    </DialogPrimitive.Portal>
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader({ title, description }: { title: string; description: React.ReactNode }) {
   return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
-      {...props}
-    />
+    <div className="flex shrink-0 items-start justify-between gap-3 pb-4 pl-4 pr-2 pt-3 sm:pl-6 sm:pr-3 sm:pt-4">
+      <div className="min-w-0 pt-1.5">
+        <DialogPrimitive.Title className="text-balance text-2xl font-extrabold leading-tight tracking-[-0.01em]">
+          {title}
+        </DialogPrimitive.Title>
+        <DialogPrimitive.Description className="mt-1 text-pretty text-ink-soft">
+          {description}
+        </DialogPrimitive.Description>
+      </div>
+      <DialogClose asChild>
+        <IconButton label="Cerrar">
+          <XIcon aria-hidden />
+        </IconButton>
+      </DialogClose>
+    </div>
   )
 }
 
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
-        className
-      )}
-      {...props}
-    />
-  )
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", className)} {...props} />
 }
 
-function DialogTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
-      {...props}
-    />
-  )
-}
-
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn("text-muted-foreground text-sm", className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-  DialogTrigger,
-}
+export { Dialog, DialogClose, DialogContent, DialogHeader, DialogBody }

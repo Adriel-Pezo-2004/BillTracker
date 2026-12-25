@@ -1,46 +1,31 @@
 import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-const badgeVariants = cva(
-  "inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[color,box-shadow] overflow-hidden",
-  {
-    variants: {
-      variant: {
-        default:
-          "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
-        secondary:
-          "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
-        destructive:
-          "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
-        outline:
-          "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
+const TONES = {
+  /** Pide atención sobre superficies oscuras. */
+  glow: "bg-glow text-glow-ink",
+  neutral: "bg-sunken text-ink-soft ring-1 ring-inset ring-line",
+  info: "bg-ink text-panel",
+  good: "bg-earn-soft text-ink [&_svg]:text-earn",
+  bad: "bg-alert-soft text-ink [&_svg]:text-alert",
+}
 
-function Badge({
-  className,
-  variant,
-  asChild = false,
-  ...props
-}: React.ComponentProps<"span"> &
-  VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot : "span"
+export type BadgeTone = keyof typeof TONES
 
+/** Placa pequeña para un estado. El color acompaña a un icono y a un texto. */
+function Badge({ className, tone = "glow", ...props }: React.ComponentProps<"span"> & { tone?: BadgeTone }) {
   return (
-    <Comp
+    <span
       data-slot="badge"
-      className={cn(badgeVariants({ variant }), className)}
+      className={cn(
+        "inline-flex w-fit items-center gap-2 rounded-[6px] px-2.5 py-1 text-[0.9375rem] font-bold leading-tight [&_svg]:size-4 [&_svg]:shrink-0",
+        TONES[tone],
+        className
+      )}
       {...props}
     />
   )
 }
 
-export { Badge, badgeVariants }
+export { Badge }

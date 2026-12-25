@@ -1,7 +1,8 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import bcrypt from 'bcrypt';
+import { verifyCredentials } from '@/lib/credentials';
+import { clientIp } from '@/lib/rate-limit';
 import type { AuthOptions } from 'next-auth';
 import type { Adapter } from 'next-auth/adapters';
 
@@ -22,21 +23,22 @@ export const authOptions: AuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" }
       },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error('Email y contraseña son requeridos');
-        }
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email }
+      // NextAuth envía al navegador el mensaje de cualquier error lanzado aquí: solo se lanzan
+      // códigos. `null` llega como "CredentialsSignin", sin decir qué dato falló.
+      async authorize(credentials, req) {
+        if (!credentials?.email || !credentials?.password) return null;
+
+        const result = await verifyCredentials(
+          credentials.email,
+          credentials.password,
+          clientIp(req.headers?.['x-forwarded-for'])
+        ).catch((error) => {
+          console.error('Error al verificar credenciales:', error);
+          throw new Error('ServerError');
         });
-        if (!user || !user.password) {
-          throw new Error('Usuario no encontrado');
-        }
-        const isValid = await bcrypt.compare(credentials.password, user.password);
-        if (!isValid) {
-          throw new Error('Contraseña incorrecta');
-        }
-        return { id: String(user.id), email: user.email };
+
+        if (result.status === 'limited') throw new Error('TooManyAttempts');
+        return result.status === 'ok' ? result.user : null;
       }
     })
   ],

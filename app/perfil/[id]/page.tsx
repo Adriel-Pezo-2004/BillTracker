@@ -1,67 +1,95 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { UserIcon, EnvelopeIcon, CurrencyDollarIcon } from "@heroicons/react/24/outline"
+import { useCallback, useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  const [perfil, setPerfil] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [userId, setUserId] = useState<string>("")
+import { requestJson, SessionExpiredError } from "@/lib/api"
+import { formatLongDate, formatSoles } from "@/lib/format"
+import { AppShell } from "@/components/app-shell"
+import { Card } from "@/components/ui/card"
+import { PageSign, SignFigure, SignFigures } from "@/components/ui/sign"
+import { Bone, ErrorState } from "@/components/ui/states"
 
-  useEffect(() => {
-    const loadParams = async () => {
-      const resolvedParams = await params
-      setUserId(resolvedParams.id)
+type Profile = { id: string; email: string; ahorro: number; createdAt: string; updatedAt: string }
+
+/** Siempre muestra el perfil de la sesión, sea cual sea el id de la dirección. */
+export default function PerfilPage() {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [failed, setFailed] = useState(false)
+  const router = useRouter()
+
+  const load = useCallback(async () => {
+    setFailed(false)
+    try {
+      setProfile(await requestJson<Profile>("/api/perfil/me"))
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        router.replace("/login")
+        return
+      }
+      console.error("Error al cargar el perfil:", error)
+      setFailed(true)
     }
-
-    loadParams()
-  }, [params])
+  }, [router])
 
   useEffect(() => {
-    if (!userId) return
+    load()
+  }, [load])
 
-    fetch(`/api/perfil/${userId}`)
-      .then((res) => res.json())
-      .then((data) => {
-        setPerfil(data)
-        setLoading(false)
-      })
-      .catch((error) => {
-        console.error("Error fetching profile:", error)
-        setLoading(false)
-      })
-  }, [userId])
-
-  if (loading) return <div className="p-8">Cargando...</div>
-  if (!perfil || perfil.error) return <div className="p-8 text-red-500">Usuario no encontrado</div>
+  const details = [
+    { name: "Correo", value: profile?.email },
+    { name: "Cuenta creada", value: profile && formatLongDate(new Date(profile.createdAt)) },
+    { name: "Última actualización", value: profile && formatLongDate(new Date(profile.updatedAt)) },
+    { name: "ID de usuario", value: profile?.id, mono: true },
+  ]
 
   return (
-    <div className="max-w-md mx-auto mt-10 bg-white rounded-xl shadow-md p-8">
-      <div className="flex items-center space-x-4 mb-6">
-        <UserIcon className="h-12 w-12 text-blue-500" />
-        <div>
-          <h2 className="text-2xl font-bold">Perfil de Usuario</h2>
-          <p className="text-gray-500 text-sm">ID: {perfil.id}</p>
-        </div>
-      </div>
-      <div className="space-y-4">
-        <div className="flex items-center space-x-2">
-          <EnvelopeIcon className="h-6 w-6 text-gray-400" />
-          <span className="font-medium">Email:</span>
-          <span>{perfil.email}</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <CurrencyDollarIcon className="h-6 w-6 text-green-400" />
-          <span className="font-medium">Ahorro:</span>
-          <span>${perfil.ahorro}</span>
-        </div>
-        <div className="text-gray-500 text-sm">
-          <span>Creado: {new Date(perfil.createdAt).toLocaleDateString()}</span>
-        </div>
-        <div className="text-gray-500 text-sm">
-          <span>Actualizado: {new Date(perfil.updatedAt).toLocaleDateString()}</span>
-        </div>
-      </div>
-    </div>
+    <AppShell
+      title="Perfil"
+      sign={
+        <PageSign title="Tu perfil" lead="Los datos de tu cuenta.">
+          <SignFigures>
+            <SignFigure
+              name="Ahorro"
+              value={profile ? formatSoles(profile.ahorro) : "—"}
+              loading={!profile && !failed}
+            />
+          </SignFigures>
+        </PageSign>
+      }
+    >
+      {failed ? (
+        <ErrorState
+          title="No pudimos cargar tu perfil"
+          body="Revisa tu conexión y vuelve a intentarlo."
+          onRetry={load}
+        />
+      ) : (
+        <Card aria-label="Datos de la cuenta" aria-busy={!profile}>
+          <dl>
+            {details.map(({ name, value, mono }) => (
+              <div
+                key={name}
+                className="gap-6 border-t border-line px-5 py-4 first:border-t-0 sm:flex sm:items-baseline sm:px-6"
+              >
+                <dt className="text-ink-soft sm:w-52 sm:shrink-0">{name}</dt>
+                <dd
+                  className={
+                    mono ? "font-mono text-[0.9375rem] [overflow-wrap:anywhere]" : "text-lg font-semibold [overflow-wrap:anywhere]"
+                  }
+                >
+                  {value ?? (
+                    <>
+                      <Bone className="my-1 h-5 w-48" />
+                      <span className="sr-only">Cargando</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      )}
+    </AppShell>
   )
 }

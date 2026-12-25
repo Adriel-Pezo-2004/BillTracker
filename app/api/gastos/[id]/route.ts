@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUserId } from "@/lib/session";
 
 // Helper para extraer el id de la URL
 function getIdFromRequest(request: Request) {
@@ -13,7 +14,12 @@ export async function GET(request: Request) {
   const id = getIdFromRequest(request);
 
   try {
-    const gasto = await prisma.gastos.findUnique({ where: { id } });
+    const userId = await getSessionUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Usuario no autenticado" }, { status: 401 });
+    }
+
+    const gasto = await prisma.gastos.findFirst({ where: { id, userId } });
     if (!gasto) {
       return NextResponse.json({ error: "No encontrado" }, { status: 404 });
     }
@@ -28,10 +34,16 @@ export async function PUT(request: Request) {
   const id = getIdFromRequest(request);
 
   try {
-    const data = await request.json();
+    const userId = await getSessionUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Usuario no autenticado" }, { status: 401 });
+    }
+
+    // Solo campos editables: id, userId y usuario del body se ignoran
+    const { nombre, gasto: monto, tipo, fecha } = await request.json();
     const gasto = await prisma.gastos.update({
-      where: { id },
-      data,
+      where: { id, userId },
+      data: { nombre, gasto: monto, tipo, fecha },
     });
     return NextResponse.json(gasto);
   } catch (error) {
@@ -47,7 +59,12 @@ export async function DELETE(request: Request) {
   const id = getIdFromRequest(request);
 
   try {
-    await prisma.gastos.delete({ where: { id } });
+    const userId = await getSessionUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Usuario no autenticado" }, { status: 401 });
+    }
+
+    await prisma.gastos.delete({ where: { id, userId } });
     return NextResponse.json({ message: "Eliminado" });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && (error as any).code === "P2025") {
